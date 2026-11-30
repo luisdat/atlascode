@@ -214,7 +214,10 @@ describe('JiraProjectManager', () => {
             mockTransportFactory.get.mockImplementation(async (_url: string, opts: any) => {
                 inFlight++;
                 maxInFlight = Math.max(maxInFlight, inFlight);
-                await new Promise((resolve) => setTimeout(resolve, 1));
+                // let the other workers run before this request "completes"
+                for (let i = 0; i < 5; i++) {
+                    await Promise.resolve();
+                }
                 inFlight--;
                 const allowed = Number(opts.params.projectKey.slice(1)) % 2 === 0;
                 return { data: allowed ? mockPermissionSuccess : mockPermissionFailure };
