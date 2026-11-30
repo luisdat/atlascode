@@ -4,7 +4,7 @@ import { expansionCastTo } from 'testsutil';
 import { DetailedSiteInfo } from '../atlclients/authInfo';
 import { Container } from '../container';
 import { Logger } from '../logger';
-import { JiraProjectManager } from './projectManager';
+import { JiraProjectManager, PermissionCheckConcurrency } from './projectManager';
 
 // Mock dependencies
 jest.mock('../container');
@@ -203,6 +203,40 @@ describe('JiraProjectManager', () => {
             );
 
             expect(result).toEqual([]);
+        });
+
+        it('limits simultaneous permission requests and keeps the original project order', async () => {
+            const projects = Array.from({ length: 40 }, (_, i) =>
+                expansionCastTo<Project>({ id: `p-${i}`, key: `P${i}`, name: `P${i}`, simplified: false }),
+            );
+            let inFlight = 0;
+            let maxInFlight = 0;
+            mockTransportFactory.get.mockImplementation(async (_url: string, opts: any) => {
+                inFlight++;
+                maxInFlight = Math.max(maxInFlight, inFlight);
+                await new Promise((resolve) => setTimeout(resolve, 1));
+                inFlight--;
+                const allowed = Number(opts.params.projectKey.slice(1)) % 2 === 0;
+                return { data: allowed ? mockPermissionSuccess : mockPermissionFailure };
+            });
+
+            const result = await projectManager.filterProjectsByPermission(mockSiteDetails, projects, 'CREATE_ISSUES');
+
+            expect(mockTransportFactory.get).toHaveBeenCalledTimes(40);
+            expect(maxInFlight).toBeLessThanOrEqual(PermissionCheckConcurrency);
+            expect(result.map((p) => p.key)).toEqual(projects.filter((_, i) => i % 2 === 0).map((p) => p.key));
+        });
+
+        it('rejects and stops issuing requests when a permission check fails', async () => {
+            const projects = Array.from({ length: 40 }, (_, i) =>
+                expansionCastTo<Project>({ id: `p-${i}`, key: `P${i}`, name: `P${i}`, simplified: false }),
+            );
+            mockTransportFactory.get.mockRejectedValue(new Error('boom'));
+
+            await expect(
+                projectManager.filterProjectsByPermission(mockSiteDetails, projects, 'CREATE_ISSUES'),
+            ).rejects.toThrow('boom');
+            expect(mockTransportFactory.get.mock.calls.length).toBeLessThanOrEqual(PermissionCheckConcurrency);
         });
     });
     describe('checkProjectPermission', () => {

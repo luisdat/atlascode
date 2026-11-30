@@ -8,7 +8,11 @@ import tunnel from 'tunnel';
 
 import { DetailedSiteInfo, SiteInfo } from '../../atlclients/authInfo';
 import { BasicInterceptor } from '../../atlclients/basicInterceptor';
-import { addCurlLogging, rewriteSecureImageRequests } from '../../atlclients/interceptors';
+import {
+    addCurlLogging,
+    addTransientNetworkErrorRetry,
+    rewriteSecureImageRequests,
+} from '../../atlclients/interceptors';
 import { configuration } from '../../config/configuration';
 import { AxiosUserAgent } from '../../constants';
 import { Container } from '../../container';
@@ -29,6 +33,8 @@ export function getAxiosInstance() {
     if (Container.config.enableCurlLogging) {
         addCurlLogging(instance);
     }
+
+    addTransientNetworkErrorRetry(instance);
 
     return instance;
 }

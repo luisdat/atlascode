@@ -2,7 +2,12 @@ import { AxiosInstance, AxiosRequestConfig } from 'axios';
 import curlirize from 'axios-curlirize';
 
 import { Logger } from '../logger';
-import { addCurlLogging, rewriteSecureImageRequests } from './interceptors';
+import {
+    addCurlLogging,
+    addTransientNetworkErrorRetry,
+    isTransientNetworkError,
+    rewriteSecureImageRequests,
+} from './interceptors';
 
 // Mock dependencies
 jest.mock('axios-curlirize');
@@ -331,5 +336,69 @@ describe('interceptors', () => {
                 'https://example.atlassian.net/rest/api/3/universal_avatar/view/type/issuetype/avatar/555',
             );
         });
+    });
+});
+
+describe('transient network error retry', () => {
+    const tlsError = (config: any) =>
+        Object.assign(
+            new Error('error:0A000119:SSL routines:tls_get_more_records:decryption failed or bad record mac'),
+            { code: 'ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC', config },
+        );
+
+    function fakeTransport() {
+        let onRejected: (e: any) => Promise<any> = (e) => Promise.reject(e);
+        const transport: any = {
+            interceptors: {
+                response: {
+                    use: jest.fn((_ok: any, rejected: any) => {
+                        onRejected = rejected;
+                    }),
+                },
+            },
+            request: jest.fn(),
+        };
+        return { transport, fail: (e: any) => onRejected(e) };
+    }
+
+    it('classifies TLS record corruption and socket resets as transient', () => {
+        expect(isTransientNetworkError(tlsError({}))).toBe(true);
+        expect(
+            isTransientNetworkError({
+                code: 'EPROTO',
+                message: 'SSL routines:tls13_validate_record_header:bad record type',
+            }),
+        ).toBe(true);
+        expect(isTransientNetworkError({ code: 'ECONNRESET', message: 'socket hang up' })).toBe(true);
+        expect(isTransientNetworkError({ message: 'Request failed', response: { status: 500 } })).toBe(false);
+        expect(isTransientNetworkError({ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND' })).toBe(false);
+    });
+
+    it('retries a GET that failed with a TLS error', async () => {
+        const { transport, fail } = fakeTransport();
+        addTransientNetworkErrorRetry(transport, 2, 0);
+        transport.request.mockResolvedValue({ data: 'ok' });
+
+        const config = { method: 'get', url: 'https://jira/rest/api/2/mypermissions' };
+        await expect(fail(tlsError(config))).resolves.toEqual({ data: 'ok' });
+        expect(transport.request).toHaveBeenCalledWith(config);
+    });
+
+    it('gives up after the maximum number of retries', async () => {
+        const { transport, fail } = fakeTransport();
+        addTransientNetworkErrorRetry(transport, 2, 0);
+        const config: any = { method: 'get', url: 'https://jira/x' };
+        transport.request.mockImplementation(() => fail(tlsError(config)));
+
+        await expect(fail(tlsError(config))).rejects.toThrow('bad record mac');
+        expect(transport.request).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry non-idempotent requests', async () => {
+        const { transport, fail } = fakeTransport();
+        addTransientNetworkErrorRetry(transport, 2, 0);
+
+        await expect(fail(tlsError({ method: 'post', url: 'https://jira/issue' }))).rejects.toThrow();
+        expect(transport.request).not.toHaveBeenCalled();
     });
 });

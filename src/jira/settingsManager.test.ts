@@ -131,6 +131,21 @@ describe('JiraSettingsManager', () => {
             expect(mockJiraClient.getCreateIssueMetadata).toHaveBeenCalledTimes(1);
             expect(result).toEqual(mockIssueMetadata);
         });
+
+        it('does not share cached metadata between sites with the same project key', async () => {
+            const otherSite = { ...mockSiteDetails, id: 'other-site-id' } as DetailedSiteInfo;
+            const otherMetadata = { projects: [{ id: 'other' }] } as unknown as IssueCreateMetadata;
+            mockJiraClient.getCreateIssueMetadata
+                .mockResolvedValueOnce(mockIssueMetadata)
+                .mockResolvedValueOnce(otherMetadata);
+
+            const first = await settingsManager.getIssueCreateMetadata(projectKey, mockSiteDetails);
+            const second = await settingsManager.getIssueCreateMetadata(projectKey, otherSite);
+
+            expect(mockJiraClient.getCreateIssueMetadata).toHaveBeenCalledTimes(2);
+            expect(first).toEqual(mockIssueMetadata);
+            expect(second).toEqual(otherMetadata);
+        });
     });
 
     describe('getIssueLinkTypes', () => {

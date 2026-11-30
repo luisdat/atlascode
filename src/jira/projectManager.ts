@@ -22,6 +22,9 @@ type OrderBy =
 
 export type ProjectPermissions = 'CREATE_ISSUES';
 
+/** Max simultaneous /mypermissions requests to one site when filtering projects (Data Center). */
+export const PermissionCheckConcurrency = 6;
+
 export class JiraProjectManager extends Disposable {
     constructor() {
         super(() => this.dispose());
@@ -195,43 +198,43 @@ export class JiraProjectManager extends Disposable {
         projectsList: Project[],
         permission: ProjectPermissions,
     ): Promise<Project[]> {
-        const size = 50;
-        let cursor = 0;
-        const projectsWithPermission: Project[] = [];
-
-        while (cursor < projectsList.length) {
-            const projectsSlice = projectsList.slice(cursor, cursor + size);
-            await Promise.all(
-                projectsSlice.map(async (project) => {
-                    try {
-                        const hasCreateIssuePermission = await this.checkProjectPermission(
-                            site,
-                            project.key,
-                            permission,
+        // Jira Data Center has no bulk "projects I can create in" endpoint, so this is one
+        // /mypermissions request per project. Firing them all at once (this used to send 50 in
+        // parallel) opens dozens of simultaneous TLS connections to one host, which some corporate
+        // networks/proxies break mid-stream (OpenSSL "bad record mac" / "bad record type"), failing
+        // the whole Create issue screen. Keep a small pool of workers instead.
+        const batchSize = 50;
+        const hasPermission: boolean[] = new Array(projectsList.length).fill(false);
+        let next = 0;
+        let failed = false;
+        const worker = async () => {
+            while (!failed && next < projectsList.length) {
+                const index = next++;
+                const project = projectsList[index];
+                try {
+                    hasPermission[index] = !!(await this.checkProjectPermission(site, project.key, permission));
+                } catch (e: any) {
+                    failed = true;
+                    if (e?.response?.status === 429) {
+                        const batchNumber = Math.floor(index / batchSize) + 1;
+                        Logger.error(
+                            e,
+                            'Rate limit hit while checking project permissions',
+                            `endpoint=/rest/api/2/mypermissions`,
+                            `context=filterProjectsByPermission`,
+                            `isCloud=${site.isCloud}`,
+                            `batchSize=${batchSize}`,
+                            `batchNumber=${batchNumber}`,
                         );
-                        if (hasCreateIssuePermission) {
-                            projectsWithPermission.push(project);
-                        }
-                    } catch (e: any) {
-                        if (e?.response?.status === 429) {
-                            const batchNumber = cursor / size + 1;
-                            Logger.error(
-                                e,
-                                'Rate limit hit while checking project permissions',
-                                `endpoint=/rest/api/2/mypermissions`,
-                                `context=filterProjectsByPermission`,
-                                `isCloud=${site.isCloud}`,
-                                `batchSize=${size}`,
-                                `batchNumber=${batchNumber}`,
-                            );
-                        }
-                        throw e;
                     }
-                }),
-            );
-            cursor += size;
-        }
+                    throw e;
+                }
+            }
+        };
 
-        return projectsWithPermission;
+        const workers = Math.min(PermissionCheckConcurrency, projectsList.length);
+        await Promise.all(Array.from({ length: workers }, () => worker()));
+
+        return projectsList.filter((_, index) => hasPermission[index]);
     }
 }

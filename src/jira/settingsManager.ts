@@ -55,19 +55,21 @@ export class JiraSettingsManager extends Disposable {
         siteInfo: DetailedSiteInfo,
     ): Promise<IssueCreateMetadata | undefined> {
         let cMeta: IssueCreateMetadata = { projects: [] };
+        // Keyed by site too: two Jira sites can have projects with the same key.
+        const cacheKey = `${siteInfo.id}::${projectKey}`;
         if (
-            !this._projectKeyCMetaStore.has(projectKey) ||
-            this._projectKeyCMetaStore.get(projectKey)?.projects.length === 0
+            !this._projectKeyCMetaStore.has(cacheKey) ||
+            this._projectKeyCMetaStore.get(cacheKey)?.projects.length === 0
         ) {
             try {
                 const client = await Container.clientManager.jiraClient(siteInfo);
                 cMeta = await client.getCreateIssueMetadata(projectKey);
-                this._projectKeyCMetaStore.set(projectKey, cMeta);
+                this._projectKeyCMetaStore.set(cacheKey, cMeta);
             } catch (error) {
                 Logger.error(error, 'Create issue metadata not available.');
             }
         }
-        return this._projectKeyCMetaStore.get(projectKey);
+        return this._projectKeyCMetaStore.get(cacheKey);
     }
 
     public async getIssueLinkTypes(site: DetailedSiteInfo): Promise<IssueLinkType[]> {
