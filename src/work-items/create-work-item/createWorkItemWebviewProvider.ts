@@ -259,6 +259,10 @@ export class CreateWorkItemWebviewProvider extends Disposable implements Webview
         } catch (err) {
             console.error('Error initializing Create Work Item webview fields:', err);
             this._pendingState = false;
+            // Still send what we have (at least the site list), so the user can pick another site.
+            if (this._isWebviewReady) {
+                await this.initFields();
+            }
         }
     }
 

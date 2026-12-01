@@ -73,3 +73,52 @@ function urlForAvatar(url: string): string {
     Logger.debug(`url is now ${newUrl}`);
     return newUrl;
 }
+
+const TransientNetworkErrorCodes = new Set(['EPROTO', 'ECONNRESET', 'EPIPE']);
+const TransientTlsMessage = /bad record mac|bad record type|decryption failed|wrong version number|SSL routines/i;
+const RetryCountKey = '__atlascodeTransientRetryCount';
+
+/**
+ * True for errors where the connection itself broke (no HTTP response at all), e.g. a TLS record
+ * corrupted in transit by a proxy/firewall ("decryption failed or bad record mac",
+ * "tls13_validate_record_header:bad record type") or a reset socket. These are safe to retry for
+ * idempotent requests because the server never answered.
+ */
+export function isTransientNetworkError(error: any): boolean {
+    if (!error || error.response) {
+        return false;
+    }
+    const code: string | undefined = error.code ?? error.cause?.code;
+    if (code && (TransientNetworkErrorCodes.has(code) || code.startsWith('ERR_SSL_'))) {
+        return true;
+    }
+    const message = `${error.message ?? ''} ${error.cause?.message ?? ''}`;
+    return TransientTlsMessage.test(message);
+}
+
+/**
+ * Retries GET/HEAD requests that failed with a transient connection/TLS error, with a short backoff.
+ */
+export function addTransientNetworkErrorRetry(
+    transport: AxiosInstance,
+    maxRetries: number = 2,
+    baseDelayMs: number = 250,
+): void {
+    transport.interceptors.response.use(undefined, async (error: any) => {
+        const config = error?.config;
+        const method = (config?.method ?? 'get').toLowerCase();
+        if (!config || (method !== 'get' && method !== 'head') || !isTransientNetworkError(error)) {
+            return Promise.reject(error);
+        }
+
+        const attempt: number = config[RetryCountKey] ?? 0;
+        if (attempt >= maxRetries) {
+            return Promise.reject(error);
+        }
+        config[RetryCountKey] = attempt + 1;
+
+        Logger.debug(`Retrying ${method.toUpperCase()} ${config.url} after transient network error: ${error.message}`);
+        await new Promise((resolve) => setTimeout(resolve, baseDelayMs * (attempt + 1)));
+        return transport.request(config);
+    });
+}

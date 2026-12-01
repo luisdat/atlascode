@@ -561,6 +561,9 @@ export class CreateIssueWebview
         this.isRefeshing = true;
         try {
             const availableSites = Container.siteManager.getSitesAvailable(ProductJira);
+            // Send the site list before loading anything from Jira, so the Site dropdown is usable
+            // (e.g. to switch to another site) even if loading this site's projects/fields fails.
+            this.postMessage({ type: 'sitesAvailable', sites: availableSites, selectedSite: this._siteDetails });
             timer.mark(CreateJiraIssueRenderEventName);
 
             const [paginatedProjectsResult, screenData] = await Promise.all([

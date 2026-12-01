@@ -495,4 +495,27 @@ describe('CreateIssuePage', () => {
             );
         });
     });
+
+    describe('sitesAvailable message', () => {
+        it('fills the Site dropdown options and selected site', () => {
+            const siteA = { id: 'a', name: 'atmjira.indra.es' } as DetailedSiteInfo;
+            const siteB = { id: 'b', name: 'jira.indra.es' } as DetailedSiteInfo;
+            const component = new CreateIssuePage({});
+            const setStateSpy = jest.spyOn(component, 'setState').mockImplementation(() => {});
+
+            const handled = component.onMessageReceived({
+                type: 'sitesAvailable',
+                sites: [siteA, siteB],
+                selectedSite: siteB,
+            });
+
+            expect(handled).toBe(true);
+            expect(setStateSpy).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    siteDetails: siteB,
+                    selectFieldOptions: expect.objectContaining({ site: [siteA, siteB] }),
+                }),
+            );
+        });
+    });
 });

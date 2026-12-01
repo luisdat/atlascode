@@ -198,6 +198,17 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
 
                     break;
                 }
+                case 'sitesAvailable': {
+                    handled = true;
+                    this.setState({
+                        siteDetails: e.selectedSite?.id ? e.selectedSite : this.state.siteDetails,
+                        selectFieldOptions: {
+                            ...this.state.selectFieldOptions,
+                            site: Array.isArray(e.sites) ? e.sites : [],
+                        },
+                    });
+                    break;
+                }
                 case 'currentUserUpdate': {
                     handled = true;
                     this.setState({ currentUser: e.currentUser });

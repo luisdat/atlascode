@@ -349,8 +349,8 @@ describe('CreateIssueWebview', () => {
 
             // Verify that the field values in _screenData include the partial issue values
             expect(webviewPostMessageMock).toHaveBeenCalled();
-            const callArg = webviewPostMessageMock.mock.calls[0][0];
-            expect(callArg.type).toBe('update');
+            const updateCall = webviewPostMessageMock.mock.calls.find((c: any[]) => c[0].type === 'update');
+            expect(updateCall).toBeDefined();
         });
 
         it('should handle error gracefully', async () => {
@@ -361,6 +361,22 @@ describe('CreateIssueWebview', () => {
 
             expect(Logger.error).toHaveBeenCalled();
             expect(webviewPostMessageMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+        });
+
+        it('sends the available sites before loading fields, so the Site dropdown works even if loading fails', async () => {
+            const sites = [mockSiteDetails, { ...mockSiteDetails, id: 'other-site', name: 'other' }];
+            (Container.siteManager.getSitesAvailable as jest.Mock).mockReturnValue(sites);
+            jest.spyOn(fetchIssue, 'fetchCreateIssueUI').mockRejectedValue(new Error('bad record mac'));
+
+            await webview.forceUpdateFields();
+
+            const types = webviewPostMessageMock.mock.calls.map((c: any[]) => c[0].type);
+            expect(types).toEqual(['sitesAvailable', 'error']);
+            expect(webviewPostMessageMock.mock.calls[0][0]).toEqual({
+                type: 'sitesAvailable',
+                sites,
+                selectedSite: mockSiteDetails,
+            });
         });
 
         it('should handle empty site details when Refeshing', async () => {
