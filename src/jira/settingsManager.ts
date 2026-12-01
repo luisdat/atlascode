@@ -7,6 +7,32 @@ import { DetailedSiteInfo } from '../atlclients/authInfo';
 import { Container } from '../container';
 import { Logger } from '../logger';
 
+/**
+ * Jira Data Center 9+ no longer serves the expanded `/issue/createmeta` endpoint, so create metadata is
+ * built from `/issue/createmeta/{project}/issuetypes/{id}`, whose field list doesn't include `project`.
+ * Without it the Create issue screen shows no Project picker and drops `project` from the payload
+ * ("project: project is required"). Add the field when it's missing, with the same shape the metaui
+ * client uses for an empty createmeta.
+ */
+export function ensureProjectField(meta: IssueCreateMetadata): IssueCreateMetadata {
+    for (const project of meta?.projects ?? []) {
+        for (const issueType of project.issuetypes ?? []) {
+            if (issueType.fields && !issueType.fields['project']) {
+                issueType.fields['project'] = {
+                    id: 'project',
+                    key: 'project',
+                    name: 'Project',
+                    schema: { type: 'project', system: 'project', custom: undefined, items: undefined },
+                    required: true,
+                    autoCompleteUrl: undefined,
+                    allowedValues: [],
+                } as any;
+            }
+        }
+    }
+    return meta;
+}
+
 const detailedIssueFields: string[] = [
     'summary',
     'description',
@@ -63,7 +89,7 @@ export class JiraSettingsManager extends Disposable {
         ) {
             try {
                 const client = await Container.clientManager.jiraClient(siteInfo);
-                cMeta = await client.getCreateIssueMetadata(projectKey);
+                cMeta = ensureProjectField(await client.getCreateIssueMetadata(projectKey));
                 this._projectKeyCMetaStore.set(cacheKey, cMeta);
             } catch (error) {
                 Logger.error(error, 'Create issue metadata not available.');
