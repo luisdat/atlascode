@@ -6,7 +6,7 @@ import { expansionCastTo } from 'testsutil';
 import { DetailedSiteInfo } from '../atlclients/authInfo';
 import { Container } from '../container';
 import { Logger } from '../logger';
-import { JiraSettingsManager } from './settingsManager';
+import { ensureProjectField, JiraSettingsManager } from './settingsManager';
 
 // Mock dependencies
 jest.mock('../container');
@@ -355,6 +355,54 @@ describe('JiraSettingsManager', () => {
 
             expect(Container.clientManager.jiraClient).toHaveBeenCalledWith(mockSiteDetails);
             expect(result).toEqual({});
+        });
+    });
+
+    describe('ensureProjectField', () => {
+        it('adds a required project field when the issue type fields lack one (Jira DC 9+)', () => {
+            const meta = {
+                projects: [
+                    {
+                        id: '1',
+                        key: 'ATMEPGA',
+                        name: 'ATM-EP',
+                        issuetypes: [{ id: '10', name: 'Corrective', fields: { summary: { key: 'summary' } } }],
+                    },
+                ],
+            } as unknown as IssueCreateMetadata;
+
+            ensureProjectField(meta);
+
+            const fields = (meta.projects[0].issuetypes[0] as any).fields;
+            expect(fields.project).toEqual(
+                expect.objectContaining({
+                    key: 'project',
+                    required: true,
+                    schema: expect.objectContaining({ type: 'project' }),
+                }),
+            );
+            expect(fields.summary).toEqual({ key: 'summary' });
+        });
+
+        it('keeps an existing project field untouched', () => {
+            const existing = { key: 'project', name: 'Project', allowedValues: [{ id: '1' }] };
+            const meta = {
+                projects: [{ issuetypes: [{ id: '10', fields: { project: existing } }] }],
+            } as unknown as IssueCreateMetadata;
+
+            ensureProjectField(meta);
+
+            expect((meta.projects[0].issuetypes[0] as any).fields.project).toBe(existing);
+        });
+
+        it('is applied to metadata fetched by getIssueCreateMetadata', async () => {
+            mockJiraClient.getCreateIssueMetadata.mockResolvedValueOnce({
+                projects: [{ id: '1', key: 'P', issuetypes: [{ id: '10', fields: {} }] }],
+            });
+
+            const result = await settingsManager.getIssueCreateMetadata('P', mockSiteDetails);
+
+            expect((result!.projects[0].issuetypes[0] as any).fields.project.key).toBe('project');
         });
     });
 });
