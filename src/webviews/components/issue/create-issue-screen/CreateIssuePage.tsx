@@ -34,10 +34,14 @@ import { Panel } from './Panel';
 
 type Emit = CommonEditorPageEmit;
 type Accept = CommonEditorPageAccept | CreateIssueData;
+type FieldPlacement = 'main' | 'advanced';
 interface ViewState extends CommonEditorViewState, CreateIssueData {
     createdIssue: IssueKeyAndSite<DetailedSiteInfo>;
     formKey: string;
     onCreateAction: 'createAndView' | 'createAndStartWork' | 'createAndGenerateCode';
+    isFieldConfigOpen: boolean;
+    isSavingFieldConfig: boolean;
+    fieldPlacements: Record<string, FieldPlacement>;
 }
 
 const emptyState: ViewState = {
@@ -46,6 +50,9 @@ const emptyState: ViewState = {
     createdIssue: { key: '', siteDetails: emptySiteInfo },
     formKey: v4(),
     onCreateAction: 'createAndView',
+    isFieldConfigOpen: false,
+    isSavingFieldConfig: false,
+    fieldPlacements: {},
 };
 
 const fallbackTimerDuration = 5000; // 5 seconds
@@ -251,6 +258,20 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
                     });
                     break;
                 }
+                case 'createIssueFieldLayoutSaved': {
+                    handled = true;
+                    const moveToAdvanced = e.moveToAdvanced as string[];
+                    const moveFromAdvanced = e.moveFromAdvanced as string[];
+                    const updatedData = { ...this.state, moveToAdvanced, moveFromAdvanced };
+                    this.updateInternals(updatedData);
+                    this.setState({
+                        ...updatedData,
+                        isFieldConfigOpen: false,
+                        isSavingFieldConfig: false,
+                        fieldPlacements: {},
+                    });
+                    break;
+                }
             }
         }
 
@@ -262,35 +283,180 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
         this.advancedFields = [];
         this.commonFields = [];
 
-        const moveToAdvanced = (data.moveToAdvanced ?? []).map((value) => value.trim().toLowerCase()).filter(Boolean);
-        const moveFromAdvanced = (data.moveFromAdvanced ?? [])
-            .map((value) => value.trim().toLowerCase())
-            .filter(Boolean);
-        const isCloud = data.siteDetails?.isCloud ?? false;
-
         orderedValues.forEach((field) => {
-            const fieldIdentifiers = [field.key, field.name]
-                .map((value) => value?.trim().toLowerCase())
-                .filter(Boolean);
-            const matches = (configuredFields: string[]) =>
-                configuredFields.some((configuredField) => fieldIdentifiers.includes(configuredField));
-
-            // Data Center only supports 'parent' in Advanced Options, where it is filtered
-            // out for unsupported issue types (see getAdvancedFieldMarkup), so it can't be moved out.
-            const canMoveOut = isCloud || field.key !== 'parent';
-
-            // Fields listed to move out take precedence, then the move-in list. Without any
-            // configuration, Jira metadata decides, except that assignee always stays visible.
-            if (canMoveOut && matches(moveFromAdvanced)) {
-                this.commonFields.push(field);
-            } else if (matches(moveToAdvanced)) {
-                this.advancedFields.push(field);
-            } else if (field.advanced && field.key !== 'assignee') {
+            if (this.getFieldPlacement(field, data) === 'advanced') {
                 this.advancedFields.push(field);
             } else {
                 this.commonFields.push(field);
             }
         });
+    }
+
+    private normalizeFieldIdentifier(value: string): string {
+        return value.trim().toLowerCase();
+    }
+
+    private getFieldPlacement(field: FieldUI, data: CreateIssueData): FieldPlacement {
+        const fieldIdentifiers = [field.key, field.name].map((value) => this.normalizeFieldIdentifier(value));
+        const matches = (configuredFields: string[]) =>
+            configuredFields.some((value) => fieldIdentifiers.includes(this.normalizeFieldIdentifier(value)));
+        const canMoveOut = data.siteDetails?.isCloud || field.key !== 'parent';
+
+        if (canMoveOut && matches(data.moveFromAdvanced ?? [])) {
+            return 'main';
+        }
+        if (matches(data.moveToAdvanced ?? [])) {
+            return 'advanced';
+        }
+        return field.advanced && field.key !== 'assignee' ? 'advanced' : 'main';
+    }
+
+    private getConfigurableFields(): FieldUI[] {
+        return this.sortFieldValues(this.state.fields).filter(
+            (field) => this.state.siteDetails.isCloud || field.key !== 'parent',
+        );
+    }
+
+    private openFieldConfig = () => {
+        const fieldPlacements = Object.fromEntries(
+            this.getConfigurableFields().map((field) => [field.key, this.getFieldPlacement(field, this.state)]),
+        ) as Record<string, FieldPlacement>;
+        this.setState({ isFieldConfigOpen: true, fieldPlacements });
+    };
+
+    private saveFieldConfig = () => {
+        const fields = this.getConfigurableFields();
+        const knownIdentifiers = fields.flatMap((field) =>
+            [field.key, field.name].map((value) => this.normalizeFieldIdentifier(value)),
+        );
+        const keepUnmatched = (configuredFields: string[]) =>
+            configuredFields.filter((value) => !knownIdentifiers.includes(this.normalizeFieldIdentifier(value)));
+        const moveToAdvanced = keepUnmatched(this.state.moveToAdvanced ?? []);
+        const moveFromAdvanced = keepUnmatched(this.state.moveFromAdvanced ?? []);
+
+        fields.forEach((field) => {
+            const placement = this.state.fieldPlacements[field.key] ?? this.getFieldPlacement(field, this.state);
+            const defaultPlacement: FieldPlacement = field.advanced && field.key !== 'assignee' ? 'advanced' : 'main';
+            if (placement === 'advanced' && defaultPlacement === 'main') {
+                moveToAdvanced.push(field.key);
+            } else if (
+                placement === 'main' &&
+                defaultPlacement === 'advanced' &&
+                (this.state.siteDetails.isCloud || field.key !== 'parent')
+            ) {
+                moveFromAdvanced.push(field.key);
+            }
+        });
+
+        this.setState({ isSavingFieldConfig: true });
+        this.postMessage({ action: 'updateCreateIssueFieldLayout', moveToAdvanced, moveFromAdvanced });
+    };
+
+    private cancelFieldConfig = () => {
+        this.setState({ isFieldConfigOpen: false, fieldPlacements: {} });
+    };
+
+    private renderFieldConfig(): React.ReactElement {
+        const fields = this.getConfigurableFields();
+        return (
+            <section
+                aria-label="Configure issue fields"
+                style={{
+                    border: '1px solid var(--vscode-panel-border, #dfe1e6)',
+                    borderRadius: '3px',
+                    margin: '12px 0 16px',
+                    padding: '12px',
+                }}
+            >
+                <h4 style={{ margin: '0 0 8px' }}>Configure Fields</h4>
+                <div
+                    style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'minmax(140px, 1fr) 90px 125px',
+                        alignItems: 'center',
+                        gap: '8px',
+                        fontWeight: 600,
+                        paddingBottom: '6px',
+                    }}
+                >
+                    <span>Field</span>
+                    <span>Main</span>
+                    <span>Advanced Options</span>
+                </div>
+                {fields.map((field, index) => {
+                    const placement =
+                        this.state.fieldPlacements[field.key] ?? this.getFieldPlacement(field, this.state);
+                    return (
+                        <div
+                            key={field.key}
+                            role="group"
+                            aria-label={`${field.name} location`}
+                            style={{
+                                borderTop: '1px solid var(--vscode-panel-border, #dfe1e6)',
+                                display: 'grid',
+                                gridTemplateColumns: 'minmax(140px, 1fr) 90px 125px',
+                                alignItems: 'center',
+                                gap: '8px',
+                                padding: '7px 0',
+                            }}
+                        >
+                            <span>{field.name}</span>
+                            <label htmlFor={`field-layout-${index}-main`} style={{ display: 'flex', gap: '6px' }}>
+                                <input
+                                    id={`field-layout-${index}-main`}
+                                    type="radio"
+                                    name={`field-layout-${index}`}
+                                    value="main"
+                                    aria-label={`Move ${field.name} to Main`}
+                                    checked={placement === 'main'}
+                                    disabled={field.key === 'parent' && !this.state.siteDetails.isCloud}
+                                    onChange={() =>
+                                        this.setState({
+                                            fieldPlacements: { ...this.state.fieldPlacements, [field.key]: 'main' },
+                                        })
+                                    }
+                                />
+                                Main
+                            </label>
+                            <label htmlFor={`field-layout-${index}-advanced`} style={{ display: 'flex', gap: '6px' }}>
+                                <input
+                                    id={`field-layout-${index}-advanced`}
+                                    type="radio"
+                                    name={`field-layout-${index}`}
+                                    value="advanced"
+                                    aria-label={`Move ${field.name} to Advanced Options`}
+                                    checked={placement === 'advanced'}
+                                    onChange={() =>
+                                        this.setState({
+                                            fieldPlacements: { ...this.state.fieldPlacements, [field.key]: 'advanced' },
+                                        })
+                                    }
+                                />
+                                Advanced
+                            </label>
+                        </div>
+                    );
+                })}
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '12px' }}>
+                    <Button
+                        type="button"
+                        appearance="subtle"
+                        onClick={this.cancelFieldConfig}
+                        isDisabled={this.state.isSavingFieldConfig}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        type="button"
+                        appearance="primary"
+                        onClick={this.saveFieldConfig}
+                        isDisabled={this.state.isSavingFieldConfig}
+                    >
+                        {this.state.isSavingFieldConfig ? 'Saving...' : 'Save'}
+                    </Button>
+                </div>
+            </section>
+        );
     }
 
     checkRequiredFields(): Record<string, string> {
@@ -535,8 +701,17 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
 
     formHeader = () => {
         return (
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                 Create work item
+                <Button
+                    type="button"
+                    appearance="subtle"
+                    aria-expanded={this.state.isFieldConfigOpen}
+                    aria-controls="create-issue-field-config"
+                    onClick={this.openFieldConfig}
+                >
+                    Configure fields
+                </Button>
                 {this.state.isSomethingLoading ||
                     (this.state.isGeneratingSuggestions && (
                         <div
@@ -650,6 +825,9 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
                                                         );
                                                     }}
                                                 </Field>
+                                                {this.state.isFieldConfigOpen && (
+                                                    <div id="create-issue-field-config">{this.renderFieldConfig()}</div>
+                                                )}
                                                 {this.commonFields && this.commonFields.length > 0 && (
                                                     <div>{this.getCommonFieldMarkup()}</div>
                                                 )}
