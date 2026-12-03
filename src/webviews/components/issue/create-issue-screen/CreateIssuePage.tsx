@@ -449,6 +449,7 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
                     <Button
                         type="button"
                         appearance="primary"
+                        className="ac-button"
                         onClick={this.saveFieldConfig}
                         isDisabled={this.state.isSavingFieldConfig}
                     >
@@ -701,17 +702,8 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
 
     formHeader = () => {
         return (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div>
                 Create work item
-                <Button
-                    type="button"
-                    appearance="subtle"
-                    aria-expanded={this.state.isFieldConfigOpen}
-                    aria-controls="create-issue-field-config"
-                    onClick={this.openFieldConfig}
-                >
-                    Configure fields
-                </Button>
                 {this.state.isSomethingLoading ||
                     (this.state.isGeneratingSuggestions && (
                         <div
@@ -802,6 +794,18 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
                                                         Required fields are marked with an asterisk <RequiredAsterisk />
                                                     </p>
                                                 </FormHeader>
+                                                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                                    <Button
+                                                        type="button"
+                                                        appearance="subtle"
+                                                        spacing="compact"
+                                                        aria-expanded={this.state.isFieldConfigOpen}
+                                                        aria-controls="create-issue-field-config"
+                                                        onClick={this.openFieldConfig}
+                                                    >
+                                                        Configure fields
+                                                    </Button>
+                                                </div>
                                                 <Field label={<span>Site</span>} id="site" name="site" isRequired>
                                                     {(fieldArgs: any) => {
                                                         return (

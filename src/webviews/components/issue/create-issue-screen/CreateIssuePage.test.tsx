@@ -290,6 +290,8 @@ describe('CreateIssuePage', () => {
             component['openFieldConfig']();
 
             const { getByRole } = render(component.render());
+            expect(getByRole('button', { name: 'Configure fields' }).getAttribute('spacing')).toBe('compact');
+            expect(getByRole('button', { name: 'Save' }).textContent).toBe('Save');
             fireEvent.click(getByRole('group', { name: 'Summary location' }).querySelector('input[value="advanced"]')!);
             fireEvent.click(getByRole('group', { name: 'Environment location' }).querySelector('input[value="main"]')!);
             fireEvent.click(getByRole('button', { name: 'Save' }));
