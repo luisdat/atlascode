@@ -1,5 +1,5 @@
 import { UIType, ValueType } from '@atlassian-pi/jira-pi-meta-models';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { DetailedSiteInfo, Product } from 'src/atlclients/authInfo';
 import { disableConsole } from 'testsutil';
@@ -239,6 +239,68 @@ describe('CreateIssuePage', () => {
             const cloud = new CreateIssuePage({});
             cloud.updateInternals({ fields, siteDetails: { isCloud: true }, moveFromAdvanced: ['parent'] } as any);
             expect(cloud['commonFields'].map((field) => field.key)).toEqual(['parent']);
+        });
+    });
+
+    describe('Configure fields', () => {
+        it('saves field placement overrides and preserves rules for fields not on the current screen', () => {
+            const component = new CreateIssuePage({});
+            const postMessageSpy = jest.spyOn(component, 'postMessage');
+            jest.spyOn(component, 'setState').mockImplementation((state: any, callback?: () => void) => {
+                component.state = { ...component.state, ...state };
+                callback?.();
+            });
+            component.state = {
+                ...component.state,
+                isErrorBannerOpen: true,
+                siteDetails: mockSiteDetails,
+                fieldValues: {
+                    issuetype: { id: '1', name: 'Task' },
+                    project: { key: 'TEST', name: 'Test Project' },
+                },
+                fields: {
+                    summary: {
+                        key: 'summary',
+                        name: 'Summary',
+                        required: true,
+                        uiType: UIType.Input,
+                        displayOrder: 1,
+                        valueType: ValueType.String,
+                        advanced: false,
+                        isArray: false,
+                        schema: 'summary',
+                    },
+                    environment: {
+                        key: 'environment',
+                        name: 'Environment',
+                        required: false,
+                        uiType: UIType.Input,
+                        displayOrder: 2,
+                        valueType: ValueType.String,
+                        advanced: true,
+                        isArray: false,
+                        schema: 'environment',
+                    },
+                },
+                moveToAdvanced: ['customfield_not_on_screen'],
+                moveFromAdvanced: [],
+                selectFieldOptions: { site: [mockSiteDetails] },
+            };
+            component.updateInternals(component.state as any);
+            component['openFieldConfig']();
+
+            const { getByRole } = render(component.render());
+            expect(getByRole('button', { name: 'Configure fields' }).getAttribute('spacing')).toBe('compact');
+            expect(getByRole('button', { name: 'Save' }).textContent).toBe('Save');
+            fireEvent.click(getByRole('group', { name: 'Summary location' }).querySelector('input[value="advanced"]')!);
+            fireEvent.click(getByRole('group', { name: 'Environment location' }).querySelector('input[value="main"]')!);
+            fireEvent.click(getByRole('button', { name: 'Save' }));
+
+            expect(postMessageSpy).toHaveBeenCalledWith({
+                action: 'updateCreateIssueFieldLayout',
+                moveToAdvanced: ['customfield_not_on_screen', 'summary'],
+                moveFromAdvanced: ['environment'],
+            });
         });
     });
 

@@ -5,6 +5,7 @@
 ### Features
 
 - **Jira**: Added `jira.createIssue.moveToAdvanced` and `jira.createIssue.moveFromAdvanced` settings to customize which create-issue fields appear in Advanced Options.
+- **Jira**: Added a Configure Fields control to move create-issue fields between the main form and Advanced Options.
 
 ## What's new in 4.0.33
 

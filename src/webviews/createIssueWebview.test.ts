@@ -61,6 +61,7 @@ jest.mock('../config/configuration', () => ({
     ...jest.requireActual('../config/configuration'),
     configuration: {
         setLastCreateSiteAndProject: jest.fn().mockResolvedValue(undefined),
+        updateEffective: jest.fn().mockResolvedValue(undefined),
     },
 }));
 
@@ -1061,6 +1062,29 @@ describe('CreateIssueWebview', () => {
             const result = await (webview as any).onMessageReceived(refreshMessage);
 
             expect(forceUpdateSpy).toHaveBeenCalled();
+            expect(result).toBe(true);
+        });
+
+        it('should persist create-issue field layout settings', async () => {
+            const message = {
+                action: 'updateCreateIssueFieldLayout',
+                moveToAdvanced: ['summary'],
+                moveFromAdvanced: ['environment'],
+            };
+
+            const result = await (webview as any).onMessageReceived(message);
+
+            expect(configuration.updateEffective).toHaveBeenNthCalledWith(1, 'jira.createIssue.moveToAdvanced', [
+                'summary',
+            ]);
+            expect(configuration.updateEffective).toHaveBeenNthCalledWith(2, 'jira.createIssue.moveFromAdvanced', [
+                'environment',
+            ]);
+            expect(webviewPostMessageMock).toHaveBeenCalledWith({
+                type: 'createIssueFieldLayoutSaved',
+                moveToAdvanced: ['summary'],
+                moveFromAdvanced: ['environment'],
+            });
             expect(result).toBe(true);
         });
 

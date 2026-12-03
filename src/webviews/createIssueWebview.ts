@@ -40,6 +40,7 @@ import {
     isScreensForSite,
     isSetIssueType,
     isUpdateAiSettings,
+    isUpdateCreateIssueFieldLayout,
 } from '../ipc/issueActions';
 import { CreateIssueData } from '../ipc/issueMessaging';
 import { Action } from '../ipc/messaging';
@@ -1091,6 +1092,22 @@ export class CreateIssueWebview
                             newState.level,
                             ConfigurationTarget.Global,
                         );
+                    }
+                    break;
+                }
+
+                case 'updateCreateIssueFieldLayout': {
+                    handled = true;
+                    if (isUpdateCreateIssueFieldLayout(msg)) {
+                        await Promise.all([
+                            configuration.updateEffective('jira.createIssue.moveToAdvanced', msg.moveToAdvanced),
+                            configuration.updateEffective('jira.createIssue.moveFromAdvanced', msg.moveFromAdvanced),
+                        ]);
+                        this.postMessage({
+                            type: 'createIssueFieldLayoutSaved',
+                            moveToAdvanced: msg.moveToAdvanced,
+                            moveFromAdvanced: msg.moveFromAdvanced,
+                        });
                     }
                     break;
                 }
