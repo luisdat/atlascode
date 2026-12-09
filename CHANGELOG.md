@@ -1,13 +1,22 @@
 ### [Report an Issue](https://github.com/atlassian/atlascode/issues)
-
-## What's new in 4.0.34
+## What's new in 4.0.34+atmp1
 
 ### Features
 
 - **Jira**: Added `jira.createIssue.moveToAdvanced` and `jira.createIssue.moveFromAdvanced` settings to customize which create-issue fields appear in Advanced Options.
 - **Jira**: Added a Configure Fields control to move create-issue fields between the main form and Advanced Options.
 
+## What's new in 4.0.34
+
+### Improvements
+
+- Code cleanup
+
 ## What's new in 4.0.33
+
+### Improvements
+
+- **RovoDev**: Updated Rovo Dev version to 202611.30.1b1
 
 ### Security
 
@@ -16,6 +25,10 @@
 ### Bug Fixes
 
 - **Bitbucket**: The background "new pull request" notification check no longer exhausts the Bitbucket Cloud per-user rate limit (which also breaks the Bitbucket website for that user). It now stops polling for the rest of a refresh cycle once Bitbucket returns a rate-limit error, and is skipped for workspaces with more than 10 Bitbucket repositories.
+
+### Internal
+
+- Removed the unreleased `atlascode-use-new-auth-flow` and `atlascode-enable-rovodev-lsp` feature flags and the code behind them (the quick-auth login flow and the Rovo Dev language server). The existing login behaviour is unchanged.
 
 ## What's new in 4.0.32
 

@@ -47,7 +47,7 @@
     ],
     "main": "./build/extension/extension",
     "rovoDev": {
-        "version": "202610.27.1b1"
+        "version": "202611.30.1b1"
     },
     "scripts": {
         "vscode:uninstall": "node ./build/extension/uninstall.js",
@@ -104,12 +104,6 @@
             }
         ],
         "commands": [
-            {
-                "command": "atlascode.rovodev.quickAuth",
-                "title": "Authenticate",
-                "category": "Jira",
-                "when": "atlascode:useNewAuthFlow && !atlascode:bbyEnvironmentActive"
-            },
             {
                 "command": "atlascode.rovodev.askInteractive",
                 "title": "Ask & Open",
@@ -996,10 +990,6 @@
             ],
             "commandPalette": [
                 {
-                    "command": "atlascode.rovodev.quickAuth",
-                    "when": "atlascode:useNewAuthFlow"
-                },
-                {
                     "command": "atlascode.rovodev.askRovoDev",
                     "when": "atlascode:rovoDevEnabled"
                 },
@@ -1861,7 +1851,6 @@
         "turndown": "^7.2.2",
         "use-constant": "^2.0.0",
         "uuid": "^14.0.0",
-        "vscode-languageclient": "^9.0.1",
         "websocket": "^1.0.35"
     },
     "devDependencies": {
@@ -1939,9 +1928,6 @@
     },
     "overrides": {
         "@sentry/node": {
-            "minimatch": "^10.2.5"
-        },
-        "vscode-languageclient": {
             "minimatch": "^10.2.5"
         },
         "@atlaskit/analytics-next-stable-react-context": {
