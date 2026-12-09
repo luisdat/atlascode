@@ -230,6 +230,12 @@ export interface UpdateAiSettingsAction extends Action {
     newState: IssueSuggestionSettings;
 }
 
+export interface UpdateCreateIssueFieldLayoutAction extends Action {
+    action: 'updateCreateIssueFieldLayout';
+    moveToAdvanced: string[];
+    moveFromAdvanced: string[];
+}
+
 export interface GenerateIssueSuggestionsAction extends Action {
     action: 'generateIssueSuggestions';
     todoData: SimplifiedTodoIssueData;
@@ -427,6 +433,17 @@ export function isShareIssue(a: Action): a is ShareIssueAction {
 
 export function isUpdateAiSettings(a: Action): a is UpdateAiSettingsAction {
     return a && a.action === 'updateAiSettings' && (<UpdateAiSettingsAction>a).newState !== undefined;
+}
+
+export function isUpdateCreateIssueFieldLayout(a: Action): a is UpdateCreateIssueFieldLayoutAction {
+    return (
+        a &&
+        a.action === 'updateCreateIssueFieldLayout' &&
+        Array.isArray((<UpdateCreateIssueFieldLayoutAction>a).moveToAdvanced) &&
+        Array.isArray((<UpdateCreateIssueFieldLayoutAction>a).moveFromAdvanced) &&
+        (<UpdateCreateIssueFieldLayoutAction>a).moveToAdvanced.every((field) => typeof field === 'string') &&
+        (<UpdateCreateIssueFieldLayoutAction>a).moveFromAdvanced.every((field) => typeof field === 'string')
+    );
 }
 
 export function isGenerateIssueSuggestions(a: Action): a is GenerateIssueSuggestionsAction {
