@@ -325,25 +325,30 @@ export default class CreateIssuePage extends AbstractIssueEditorPage<Emit, Accep
     };
 
     private saveFieldConfig = () => {
-        const fields = this.getConfigurableFields();
-        const knownIdentifiers = fields.flatMap((field) =>
-            [field.key, field.name].map((value) => this.normalizeFieldIdentifier(value)),
-        );
-        const keepUnmatched = (configuredFields: string[]) =>
-            configuredFields.filter((value) => !knownIdentifiers.includes(this.normalizeFieldIdentifier(value)));
-        const moveToAdvanced = keepUnmatched(this.state.moveToAdvanced ?? []);
-        const moveFromAdvanced = keepUnmatched(this.state.moveFromAdvanced ?? []);
+        // The settings are shared by every site, project and issue type, while this panel only shows
+        // the fields of the current screen. A field's default placement depends on whether it is
+        // required for this issue type, so rules are only rewritten for fields the user actually
+        // changed here: saving without touching a field keeps the rules that affect other screens.
+        let moveToAdvanced = [...(this.state.moveToAdvanced ?? [])];
+        let moveFromAdvanced = [...(this.state.moveFromAdvanced ?? [])];
 
-        fields.forEach((field) => {
-            const placement = this.state.fieldPlacements[field.key] ?? this.getFieldPlacement(field, this.state);
-            const defaultPlacement: FieldPlacement = field.advanced && field.key !== 'assignee' ? 'advanced' : 'main';
-            if (placement === 'advanced' && defaultPlacement === 'main') {
+        this.getConfigurableFields().forEach((field) => {
+            const currentPlacement = this.getFieldPlacement(field, this.state);
+            const placement = this.state.fieldPlacements[field.key] ?? currentPlacement;
+            if (placement === currentPlacement) {
+                return;
+            }
+
+            const fieldIdentifiers = [field.key, field.name].map((value) => this.normalizeFieldIdentifier(value));
+            const isOtherField = (value: string) => !fieldIdentifiers.includes(this.normalizeFieldIdentifier(value));
+            moveToAdvanced = moveToAdvanced.filter(isOtherField);
+            moveFromAdvanced = moveFromAdvanced.filter(isOtherField);
+
+            // Store an explicit rule, so the field keeps the chosen placement on other issue types too,
+            // even where Jira's default for it differs from this screen's.
+            if (placement === 'advanced') {
                 moveToAdvanced.push(field.key);
-            } else if (
-                placement === 'main' &&
-                defaultPlacement === 'advanced' &&
-                (this.state.siteDetails.isCloud || field.key !== 'parent')
-            ) {
+            } else {
                 moveFromAdvanced.push(field.key);
             }
         });

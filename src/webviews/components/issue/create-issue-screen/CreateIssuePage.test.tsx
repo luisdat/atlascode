@@ -304,6 +304,80 @@ describe('CreateIssuePage', () => {
         });
     });
 
+    describe('Configure fields saving', () => {
+        const makeField = (key: string, name: string, advanced: boolean, displayOrder: number) => ({
+            key,
+            name,
+            required: !advanced,
+            uiType: UIType.Input,
+            displayOrder,
+            valueType: ValueType.String,
+            advanced,
+            isArray: false,
+            schema: key,
+        });
+
+        const openConfig = (fields: Record<string, any>, moveToAdvanced: string[], moveFromAdvanced: string[]) => {
+            const component = new CreateIssuePage({});
+            const postMessageSpy = jest.spyOn(component, 'postMessage');
+            jest.spyOn(component, 'setState').mockImplementation((state: any, callback?: () => void) => {
+                component.state = { ...component.state, ...state };
+                callback?.();
+            });
+            component.state = {
+                ...component.state,
+                isErrorBannerOpen: true,
+                siteDetails: mockSiteDetails,
+                fieldValues: {
+                    issuetype: { id: '1', name: 'Bug' },
+                    project: { key: 'TEST', name: 'Test Project' },
+                },
+                fields,
+                moveToAdvanced,
+                moveFromAdvanced,
+                selectFieldOptions: { site: [mockSiteDetails] },
+            };
+            component.updateInternals(component.state as any);
+            component['openFieldConfig']();
+            return { component, postMessageSpy };
+        };
+
+        it('keeps rules for fields that were not changed, even when they match the current screen default', () => {
+            // Components is required (main by default) on this issue type, but the rule matters
+            // for issue types where it is optional.
+            const { component, postMessageSpy } = openConfig(
+                { components: makeField('components', 'Components', false, 1) },
+                ['priority'],
+                ['components'],
+            );
+            const { getByRole } = render(component.render());
+            fireEvent.click(getByRole('button', { name: 'Save' }));
+
+            expect(postMessageSpy).toHaveBeenCalledWith({
+                action: 'updateCreateIssueFieldLayout',
+                moveToAdvanced: ['priority'],
+                moveFromAdvanced: ['components'],
+            });
+        });
+
+        it('replaces existing rules for a changed field, including rules written by name', () => {
+            const { component, postMessageSpy } = openConfig(
+                { priority: makeField('priority', 'Priority', false, 1) },
+                ['Priority', 'labels'],
+                [],
+            );
+            const { getByRole } = render(component.render());
+            fireEvent.click(getByRole('group', { name: 'Priority location' }).querySelector('input[value="main"]')!);
+            fireEvent.click(getByRole('button', { name: 'Save' }));
+
+            expect(postMessageSpy).toHaveBeenCalledWith({
+                action: 'updateCreateIssueFieldLayout',
+                moveToAdvanced: ['labels'],
+                moveFromAdvanced: ['priority'],
+            });
+        });
+    });
+
     describe('Error state rendering', () => {
         it('should show ErrorBanner and form content when isErrorBannerOpen is true', () => {
             const component = new CreateIssuePage({});
