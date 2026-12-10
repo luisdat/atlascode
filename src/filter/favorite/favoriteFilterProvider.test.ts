@@ -90,6 +90,38 @@ describe('FavoriteFilterProvider', () => {
         });
     });
 
+    describe('loadFavoriteFiltersFromSite', () => {
+        it('reads the raw filter/favourite answer and reports a non-array answer as an error', async () => {
+            const getFromJira = jest.fn().mockResolvedValue('<html>login</html>');
+            (Container.clientManager.jiraClient as jest.Mock).mockResolvedValue({ getFromJira });
+
+            const result = await FavoriteFilterProvider.loadFavoriteFiltersFromSite(dcSite);
+
+            expect(getFromJira).toHaveBeenCalledWith('filter/favourite');
+            expect(result.favorites).toEqual([]);
+            expect(result.error).toContain('<html>login</html>');
+        });
+
+        it('returns the filters from the raw answer', async () => {
+            const getFromJira = jest.fn().mockResolvedValue([createFilter('1', 'My assigned defects', 'project = X')]);
+            (Container.clientManager.jiraClient as jest.Mock).mockResolvedValue({ getFromJira });
+
+            const result = await FavoriteFilterProvider.loadFavoriteFiltersFromSite(dcSite);
+
+            expect(result.error).toBeUndefined();
+            expect(result.totalReturned).toBe(1);
+            expect(result.favorites.map((f) => f.filter.name)).toEqual(['My assigned defects']);
+        });
+
+        it('keeps the error message when the request fails', async () => {
+            (Container.clientManager.jiraClient as jest.Mock).mockRejectedValue(new Error('Site previously failed'));
+
+            const result = await FavoriteFilterProvider.loadFavoriteFiltersFromSite(dcSite);
+
+            expect(result.error).toBe('Site previously failed');
+        });
+    });
+
     describe('applyFavoriteFilter', () => {
         const favorite = { site: dcSite, filter: createFilter('1', 'My assigned defects', 'project = NAVCCM') };
 

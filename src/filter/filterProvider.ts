@@ -3,7 +3,7 @@ import { commands, QuickPick, QuickPickItem, QuickPickItemKind, window } from 'v
 import { Commands } from '../constants';
 import { Container } from '../container';
 import { AssigneeFilterProvider } from './assignee/assigneeFilterProvider';
-import { FavoriteFilter, FavoriteFilterProvider } from './favorite/favoriteFilterProvider';
+import { FavoriteFilter, FavoriteFilterProvider, FavoriteFiltersLoadResult } from './favorite/favoriteFilterProvider';
 import { ProjectFilterProvider } from './project/projectFilterProvider';
 
 export interface FilterQuickPickItem extends QuickPickItem {
@@ -36,13 +36,10 @@ export class FilterProvider {
         const sites = FavoriteFilterProvider.getAvailableSites();
         if (sites.length > 0) {
             quickPick.busy = true;
-            FavoriteFilterProvider.getFavoriteFiltersFromAllSites(sites)
-                .then((favorites) => {
-                    if (!hidden && favorites.length > 0) {
-                        quickPick.items = [
-                            ...quickPick.items,
-                            ...this.getFavoriteFilterItems(favorites, sites.length > 1),
-                        ];
+            FavoriteFilterProvider.loadFavoriteFiltersFromAllSites(sites)
+                .then((results) => {
+                    if (!hidden) {
+                        quickPick.items = [...quickPick.items, ...this.getFavoriteSectionItems(results)];
                     }
                 })
                 .finally(() => {
@@ -51,6 +48,33 @@ export class FilterProvider {
                     }
                 });
         }
+    }
+
+    /** The "Favorite filters" section: one item per favorite, plus a note for each site that had none or failed. */
+    static getFavoriteSectionItems(results: FavoriteFiltersLoadResult[]): FilterQuickPickItem[] {
+        const showSiteName = results.length > 1;
+        const favorites = results.flatMap((result) => result.favorites);
+        const items = this.getFavoriteFilterItems(favorites, showSiteName);
+
+        for (const result of results) {
+            if (result.error) {
+                items.push({
+                    label: `$(warning) Couldn't load favorite filters from ${result.site.name}`,
+                    detail: result.error,
+                    filterId: 'info:favorite-error',
+                });
+            } else if (result.favorites.length === 0) {
+                items.push({
+                    label: `$(info) No favorite filters on ${result.site.name}`,
+                    detail: result.totalReturned
+                        ? `Jira returned ${result.totalReturned} favorite filter(s), but none had JQL`
+                        : 'Star a filter in Jira to see it here',
+                    filterId: 'info:favorite-empty',
+                });
+            }
+        }
+
+        return items;
     }
 
     static getFilterItems(): FilterQuickPickItem[] {
@@ -116,6 +140,9 @@ export class FilterProvider {
                 break;
             case 'filter:clear':
                 this.clearFilters();
+                break;
+            case 'info:favorite-error':
+            case 'info:favorite-empty':
                 break;
             default:
                 console.warn(`Unknown filter type: ${item.filterId}`);

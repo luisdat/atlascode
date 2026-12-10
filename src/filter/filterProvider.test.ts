@@ -21,7 +21,7 @@ jest.mock('./project/projectFilterProvider', () => ({
 jest.mock('./favorite/favoriteFilterProvider', () => ({
     FavoriteFilterProvider: {
         getAvailableSites: jest.fn(),
-        getFavoriteFiltersFromAllSites: jest.fn(),
+        loadFavoriteFiltersFromAllSites: jest.fn(),
         applyFavoriteFilter: jest.fn(),
     },
 }));
@@ -85,7 +85,9 @@ describe('FilterProvider', () => {
         };
         jest.spyOn(vscode.window, 'createQuickPick').mockReturnValue(quickPick);
         (FavoriteFilterProvider.getAvailableSites as jest.Mock).mockReturnValue([site]);
-        (FavoriteFilterProvider.getFavoriteFiltersFromAllSites as jest.Mock).mockResolvedValue([favorite]);
+        (FavoriteFilterProvider.loadFavoriteFiltersFromAllSites as jest.Mock).mockResolvedValue([
+            { site, favorites: [favorite], totalReturned: 1 },
+        ]);
 
         FilterProvider.createFilterQuickPick();
         expect(quickPick.busy).toBe(true);
@@ -98,5 +100,25 @@ describe('FilterProvider', () => {
             'filter:favorite:s1:32521',
         ]);
         expect(quickPick.busy).toBe(false);
+    });
+
+    it('explains in the menu when a site has no favorites or fails to load them', () => {
+        const other = { id: 's2', name: 'Other Jira', product: ProductJira } as any;
+        const third = { id: 's3', name: 'Third Jira', product: ProductJira } as any;
+        const items = FilterProvider.getFavoriteSectionItems([
+            { site, favorites: [], totalReturned: 0 },
+            { site: other, favorites: [], error: 'Request failed with status code 401' },
+            { site: third, favorites: [favorite] },
+        ]);
+
+        expect(items.map((i) => i.filterId)).toEqual([
+            'separator:favorite',
+            'filter:favorite:s1:32521',
+            'info:favorite-empty',
+            'info:favorite-error',
+        ]);
+        expect(items[2].label).toContain('ATM Jira');
+        expect(items[3].detail).toBe('Request failed with status code 401');
+        expect(items[1].description).toBe('ATM Jira');
     });
 });

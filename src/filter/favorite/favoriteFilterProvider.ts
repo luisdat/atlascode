@@ -13,6 +13,14 @@ export interface FavoriteFilter {
     filter: Filter;
 }
 
+export interface FavoriteFiltersLoadResult {
+    site: DetailedSiteInfo;
+    favorites: FavoriteFilter[];
+    /** How many filters Jira returned, before dropping ones without JQL. */
+    totalReturned?: number;
+    error?: string;
+}
+
 /** Upper bound on how many issues a favorite filter loads into the tree. */
 export const MAX_FAVORITE_FILTER_ISSUES = 500;
 
@@ -22,21 +30,44 @@ export const MAX_FAVORITE_FILTER_ISSUES = 500;
  */
 export class FavoriteFilterProvider {
     static async getFavoriteFiltersFromAllSites(sites: DetailedSiteInfo[]): Promise<FavoriteFilter[]> {
-        const perSite = await Promise.all(sites.map((site) => this.getFavoriteFiltersFromSite(site)));
-        return perSite.flat();
+        const results = await this.loadFavoriteFiltersFromAllSites(sites);
+        return results.flatMap((result) => result.favorites);
+    }
+
+    /** Loads favorites from every site, keeping per-site errors so the menu can explain an empty list. */
+    static loadFavoriteFiltersFromAllSites(sites: DetailedSiteInfo[]): Promise<FavoriteFiltersLoadResult[]> {
+        return Promise.all(sites.map((site) => this.loadFavoriteFiltersFromSite(site)));
     }
 
     static async getFavoriteFiltersFromSite(site: DetailedSiteInfo): Promise<FavoriteFilter[]> {
+        return (await this.loadFavoriteFiltersFromSite(site)).favorites;
+    }
+
+    static async loadFavoriteFiltersFromSite(site: DetailedSiteInfo): Promise<FavoriteFiltersLoadResult> {
         try {
             const client = await Container.clientManager.jiraClient(site);
-            const filters = await client.getFavoriteFilters();
-            return (filters ?? [])
-                .filter((filter) => !!filter?.jql)
+            // getFavoriteFilters() turns any non-array answer into [], which hides problems such as an
+            // HTML login page from a proxy. Read the raw answer so that case can be reported.
+            const raw: unknown =
+                typeof (client as any).getFromJira === 'function'
+                    ? await (client as any).getFromJira('filter/favourite')
+                    : await client.getFavoriteFilters();
+
+            if (!Array.isArray(raw)) {
+                const preview = typeof raw === 'string' ? raw.slice(0, 120) : JSON.stringify(raw)?.slice(0, 120);
+                const message = `unexpected answer from ${site.host}/rest/api/.../filter/favourite: ${preview}`;
+                Logger.error(new Error(message), `Failed to fetch favorite filters from ${site.host}`);
+                return { site, favorites: [], error: message };
+            }
+
+            const favorites = (raw as Filter[])
+                .filter((filter) => !!filter && typeof filter.jql === 'string' && filter.jql.trim() !== '')
                 .map((filter) => ({ site, filter }))
                 .sort((a, b) => a.filter.name.localeCompare(b.filter.name));
+            return { site, favorites, totalReturned: raw.length };
         } catch (err) {
             Logger.error(err as Error, `Failed to fetch favorite filters from ${site.host}`);
-            return [];
+            return { site, favorites: [], error: err instanceof Error ? err.message : String(err) };
         }
     }
 
