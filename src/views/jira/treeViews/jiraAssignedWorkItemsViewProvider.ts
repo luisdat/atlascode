@@ -12,6 +12,7 @@ import {
     TreeDragAndDropController,
     TreeItem,
     TreeItemCollapsibleState,
+    TreeView,
     TreeViewVisibilityChangeEvent,
     window,
 } from 'vscode';
@@ -71,6 +72,7 @@ export class AssignedWorkItemsViewProvider
     private _filteredIssues: TreeViewIssue[] | null = null;
     private _filteredIssuesResolve: ((value: TreeItem[]) => void) | null = null;
     private _selectedUsersCount = 0;
+    private readonly _treeView: TreeView<TreeItem>;
 
     constructor() {
         super(() => this.dispose());
@@ -81,6 +83,7 @@ export class AssignedWorkItemsViewProvider
             treeDataProvider: this,
             dragAndDropController: this,
         });
+        this._treeView = treeView;
 
         BadgeDelegate.initialize(treeView);
 
@@ -136,11 +139,16 @@ export class AssignedWorkItemsViewProvider
         commands.executeCommand(`${AssignedWorkItemsViewProviderId}.focus`, {});
     }
 
-    public setFilteredIssues(issues: TreeViewIssue[] | null, selectedUsersCount?: number): void {
+    /**
+     * Replaces the tree's content with the given issues (null goes back to the default JQL queries).
+     * `filterLabel`, when given, is shown next to the view title so the user can tell a filter is active.
+     */
+    public setFilteredIssues(issues: TreeViewIssue[] | null, selectedUsersCount?: number, filterLabel?: string): void {
         this._filteredIssues = issues;
         if (selectedUsersCount !== undefined) {
             this._selectedUsersCount = selectedUsersCount;
         }
+        this._treeView.description = issues === null ? undefined : filterLabel;
 
         if (this._filteredIssuesResolve) {
             if (issues && issues.length > 0) {
@@ -153,6 +161,15 @@ export class AssignedWorkItemsViewProvider
         }
 
         this._onDidChangeTreeData.fire();
+    }
+
+    public isFiltered(): boolean {
+        return this._filteredIssues !== null;
+    }
+
+    public clearFilter(): void {
+        this._selectedUsersCount = 0;
+        this.setFilteredIssues(null);
     }
 
     public hasActiveAssigneeFilter(): boolean {

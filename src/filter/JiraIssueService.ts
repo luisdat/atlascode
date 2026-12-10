@@ -98,33 +98,50 @@ export class JiraIssueService {
 
             const jql = `${allConditions.join(' AND ')} AND StatusCategory != Done ORDER BY updated DESC`;
 
-            const client = await Container.clientManager.jiraClient(site);
-            const epicFieldInfo = await Container.jiraSettingsManager.getEpicFieldsForSite(site);
-            const fields = Container.jiraSettingsManager.getMinimalIssueFieldIdsForSite(epicFieldInfo);
-
-            const allIssues: MinimalIssue<DetailedSiteInfo>[] = [];
-            const assigneeMap = new Map<string, any>();
-            const MAX_RESULTS = 100;
-            let startAt = 0;
-            let isLast = false;
-
-            do {
-                const response = await client.searchForIssuesUsingJqlGet(jql, fields, MAX_RESULTS, startAt);
-                const searchResults = await readSearchResults(response, site, epicFieldInfo);
-
-                collectAssigneesFromResponse(response, assigneeMap);
-                allIssues.push(...searchResults.issues);
-
-                const issuesCount = searchResults.issues.length;
-                startAt += issuesCount;
-
-                isLast = (response as any)?.isLast ?? (issuesCount === 0 || issuesCount < MAX_RESULTS);
-            } while (!isLast);
-
-            return attachAssigneesToIssues(allIssues, assigneeMap);
+            return await this.searchIssuesByJql(site, jql);
         } catch (siteError) {
             console.error(`Error fetching issues from site ${site.name}: ${siteError}`);
             return [];
         }
+    }
+
+    /**
+     * Runs a JQL query on one site and returns every matching issue (following pagination),
+     * with assignee details attached. Stops after `maxIssues` issues when given.
+     * Errors are thrown to the caller.
+     */
+    static async searchIssuesByJql(
+        site: DetailedSiteInfo,
+        jql: string,
+        maxIssues?: number,
+    ): Promise<MinimalIssue<DetailedSiteInfo>[]> {
+        const client = await Container.clientManager.jiraClient(site);
+        const epicFieldInfo = await Container.jiraSettingsManager.getEpicFieldsForSite(site);
+        const fields = Container.jiraSettingsManager.getMinimalIssueFieldIdsForSite(epicFieldInfo);
+
+        const allIssues: MinimalIssue<DetailedSiteInfo>[] = [];
+        const assigneeMap = new Map<string, any>();
+        const MAX_RESULTS = 100;
+        let startAt = 0;
+        let isLast = false;
+
+        do {
+            const response = await client.searchForIssuesUsingJqlGet(jql, fields, MAX_RESULTS, startAt);
+            const searchResults = await readSearchResults(response, site, epicFieldInfo);
+
+            collectAssigneesFromResponse(response, assigneeMap);
+            allIssues.push(...searchResults.issues);
+
+            const issuesCount = searchResults.issues.length;
+            startAt += issuesCount;
+
+            isLast = (response as any)?.isLast ?? (issuesCount === 0 || issuesCount < MAX_RESULTS);
+            if (maxIssues !== undefined && allIssues.length >= maxIssues) {
+                allIssues.splice(maxIssues);
+                isLast = true;
+            }
+        } while (!isLast);
+
+        return attachAssigneesToIssues(allIssues, assigneeMap);
     }
 }
