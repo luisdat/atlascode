@@ -1,13 +1,8 @@
 export enum Features {
     EnableErrorTelemetry = 'atlascode-send-error-telemetry',
-    AtlassianNotifications = 'atlascode-atlassian-notifications-v2',
-    RovoDevEnabled = 'rovo_dev_ff',
-    UseNewAuthFlow = 'atlascode-use-new-auth-flow',
     EnableAiSuggestions = 'atlascode-enable-ai-suggestions-new',
     AtlaskitEditor = 'atlascode-use-new-atlaskit-editor',
     CreateWorkItemWebviewV2 = 'atlascode-create-work-item-webview-test',
-    RovoDevEntitlementNotification = 'atlascode-rovodev-entitlement-notification',
-    RovoDevLspEnabled = 'atlascode-enable-rovodev-lsp',
     SentryLogging = 'atlascode-sentry-logging',
     RequireDedicatedRovoDevAuth = 'atlascode-require-dedicated-rovodev-auth',
 }
@@ -21,12 +16,13 @@ export const defaultFeatureGateValues: Partial<FeatureGateValues> = {
 };
 
 export const enum Experiments {
-    AtlascodeNewSettingsExperiment = 'atlascode_new_settings_experiment',
+    // No experiment is currently running. When a new one starts, replace this placeholder and its ExperimentGates entry.
+    AtlascodeExperiment = '',
 }
 
 export const ExperimentGates: Record<Experiments, ExperimentPayload> = {
-    [Experiments.AtlascodeNewSettingsExperiment]: {
-        parameter: 'enabledSettings',
+    [Experiments.AtlascodeExperiment]: {
+        parameter: 'enabled',
         defaultValue: false,
     },
 };

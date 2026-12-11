@@ -44,8 +44,6 @@ export const isFX3ConfigValid = () => {
 export const FeatureFlagOverrides = {
     gates: {
         ...parseGateOverrides(process.env.ATLASCODE_FF_OVERRIDES),
-        // Uncomment to add code-based feature gate overrides:
-        // [Features.RovoDevEnabled]: true,
     },
     experiments: {
         ...parseExperimentOverrides(
@@ -53,6 +51,6 @@ export const FeatureFlagOverrides = {
             process.env.ATLASCODE_EXP_OVERRIDES_STRING,
         ),
         // Uncomment to add code-based experiment overrides:
-        // [Experiments.AtlascodeNewSettingsExperiment]: ['setting1', 'setting2'],
+        // [Experiments.AtlascodeExperiment]: ['setting1', 'setting2'],
     },
 };

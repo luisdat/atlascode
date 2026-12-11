@@ -28,24 +28,22 @@ import { PipelineSummaryAction } from './lib/ipc/fromUI/pipelineSummary';
 import { PullRequestDetailsAction } from './lib/ipc/fromUI/pullRequestDetails';
 import { StartWorkAction } from './lib/ipc/fromUI/startWork';
 import { ConfigTarget } from './lib/ipc/models/config';
-import { SectionChangeMessage, SectionV3ChangeMessage } from './lib/ipc/toUI/config';
+import { SectionChangeMessage } from './lib/ipc/toUI/config';
 import { StartWorkIssueMessage } from './lib/ipc/toUI/startWork';
 import { CommonActionMessageHandler } from './lib/webview/controller/common/commonActionMessageHandler';
 import { Logger } from './logger';
 import OnboardingProvider from './onboarding/onboardingProvider';
-import { registerQuickAuthCommand } from './onboarding/quickFlow';
 import { Pipeline } from './pipelines/model';
 import { RovodevCommandContext } from './rovo-dev/api/componentApi';
 import { RovodevStaticConfig } from './rovo-dev/api/rovodevStaticConfig';
 import { RovoDevCodeActionProvider } from './rovo-dev/rovoDevCodeActionProvider';
-import { RovoDevLanguageServerProvider } from './rovo-dev/rovoDevLanguageServerProvider';
 import { RovoDevProcessManager } from './rovo-dev/rovoDevProcessManager';
 import { RovoDevTelemetryProvider } from './rovo-dev/rovoDevTelemetryProvider';
 import { RovoDevWebviewProvider } from './rovo-dev/rovoDevWebviewProvider';
 import { SentryConfig, SentryService } from './sentry';
 import { SiteManager } from './siteManager';
 import { AtlascodeUriHandler, SETTINGS_URL } from './uriHandler';
-import { Experiments, FeatureFlagClient, FeatureFlagClientInitError, Features } from './util/featureFlags';
+import { FeatureFlagClient, FeatureFlagClientInitError, Features } from './util/featureFlags';
 import { isDebugging } from './util/isDebugging';
 import { RovoDevEntitlementChecker } from './util/rovo-dev-entitlement/rovoDevEntitlementChecker';
 import { AuthStatusBar } from './views/authStatusBar';
@@ -60,7 +58,6 @@ import { PipelinesExplorer } from './views/pipelines/PipelinesExplorer';
 import { VSCAnalyticsApi } from './vscAnalyticsApi';
 import { VSCCommonMessageHandler } from './webview/common/vscCommonMessageActionHandler';
 import { VSCConfigActionApi } from './webview/config/vscConfigActionApi';
-import { VSCConfigV3WebviewControllerFactory } from './webview/config/vscConfigV3WebviewControllerFactory';
 import { VSCConfigWebviewControllerFactory } from './webview/config/vscConfigWebviewControllerFactory';
 import { ExplorerFocusManager } from './webview/ExplorerFocusManager';
 import { MultiWebview } from './webview/multiViewFactory';
@@ -147,17 +144,6 @@ export class Container {
             this._analyticsApi,
         );
 
-        const settingsV3ViewFactory = new SingleWebview<SectionV3ChangeMessage, ConfigAction>(
-            context.extensionPath,
-            new VSCConfigV3WebviewControllerFactory(
-                new VSCConfigActionApi(this._analyticsApi, this._cancellationManager),
-                this._commonMessageHandler,
-                this._analyticsApi,
-                SETTINGS_URL,
-            ),
-            this._analyticsApi,
-        );
-
         const startWorkViewFactory = new SingleWebview<StartWorkIssueMessage, StartWorkAction>(
             context.extensionPath,
             new VSCStartWorkWebviewControllerFactory(
@@ -200,18 +186,7 @@ export class Container {
 
         await this.initializeFeatureFlagClient();
 
-        if (this._featureFlagClient.checkExperimentValue(Experiments.AtlascodeNewSettingsExperiment)) {
-            context.subscriptions.push((this._settingsWebviewFactory = settingsV3ViewFactory));
-        } else {
-            context.subscriptions.push((this._settingsWebviewFactory = settingsV2ViewFactory));
-        }
-
-        if (this._featureFlagClient.checkGate(Features.UseNewAuthFlow)) {
-            setCommandContext(CommandContext.UseNewAuthFlow, true);
-            context.subscriptions.push(registerQuickAuthCommand());
-        } else {
-            setCommandContext(CommandContext.UseNewAuthFlow, false);
-        }
+        context.subscriptions.push((this._settingsWebviewFactory = settingsV2ViewFactory));
 
         context.subscriptions.push(
             (this._rovoDevEntitlementChecker = new RovoDevEntitlementChecker(this._analyticsClient)),
@@ -352,16 +327,11 @@ export class Container {
         } else {
             try {
                 // don't add anything async before initializing _rovodevDisposable
-                const lspEnabled = this._featureFlagClient.checkGate(Features.RovoDevLspEnabled);
-
                 this._rovodevDisposable = vscode.Disposable.from(
                     languages.registerCodeActionsProvider({ scheme: 'file' }, new RovoDevCodeActionProvider(), {
                         providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
                     }),
                     (this._rovodevWebviewProvider = new RovoDevWebviewProvider(context, context.extensionPath)),
-                    ...(lspEnabled
-                        ? [(this._rovodevLanguageServerProvider = new RovoDevLanguageServerProvider(context))]
-                        : []),
                 );
 
                 context.subscriptions.push(this._rovodevDisposable);
@@ -579,7 +549,7 @@ export class Container {
         return this._explorerFocusManager;
     }
 
-    private static _settingsWebviewFactory: SingleWebview<SectionChangeMessage | SectionV3ChangeMessage, ConfigAction>;
+    private static _settingsWebviewFactory: SingleWebview<SectionChangeMessage, ConfigAction>;
     public static get settingsWebviewFactory() {
         return this._settingsWebviewFactory;
     }
@@ -677,11 +647,6 @@ export class Container {
     private static _rovodevWebviewProvider: RovoDevWebviewProvider;
     public static get rovodevWebviewProvider() {
         return this._rovodevWebviewProvider;
-    }
-
-    private static _rovodevLanguageServerProvider: RovoDevLanguageServerProvider;
-    public static get rovodevLanguageServerProvider() {
-        return this._rovodevLanguageServerProvider;
     }
 
     private static _rovoDevEntitlementChecker: RovoDevEntitlementChecker;
