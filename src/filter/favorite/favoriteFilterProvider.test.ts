@@ -9,7 +9,7 @@ jest.mock('../../container', () => ({
     Container: {
         siteManager: { getSitesAvailable: jest.fn() },
         clientManager: { jiraClient: jest.fn() },
-        assignedWorkItemsView: { setFilteredIssues: jest.fn(), focus: jest.fn() },
+        assignedWorkItemsView: { setFilteredIssues: jest.fn(), setFilterLoading: jest.fn(), focus: jest.fn() },
     },
 }));
 
@@ -136,12 +136,7 @@ describe('FavoriteFilterProvider', () => {
                 'project = NAVCCM',
                 MAX_FAVORITE_FILTER_ISSUES,
             );
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(
-                1,
-                [],
-                0,
-                'My assigned defects',
-            );
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(0, 'My assigned defects');
             expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenLastCalledWith(
                 [{ ...issue, source: { id: 'filtered-favorite' }, children: [] }],
                 0,

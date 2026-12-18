@@ -76,7 +76,7 @@ export class FavoriteFilterProvider {
         const { site, filter } = favorite;
         const label = filter.name;
 
-        Container.assignedWorkItemsView.setFilteredIssues([], 0, label);
+        Container.assignedWorkItemsView.setFilterLoading(0, label);
         commands.executeCommand(Commands.RefreshAssignedWorkItemsExplorer);
         Container.assignedWorkItemsView.focus();
 

@@ -157,7 +157,7 @@ export class ProjectFilterProvider {
         const selectedUsersCount =
             assigneeFilterParams.regularUsers.length + (assigneeFilterParams.hasCurrentUser ? 1 : 0);
 
-        Container.assignedWorkItemsView.setFilteredIssues([], selectedUsersCount);
+        Container.assignedWorkItemsView.setFilterLoading(selectedUsersCount);
         commands.executeCommand(Commands.RefreshAssignedWorkItemsExplorer);
         Container.assignedWorkItemsView.focus();
 
