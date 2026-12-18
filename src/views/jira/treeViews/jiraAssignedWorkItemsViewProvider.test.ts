@@ -555,3 +555,57 @@ describe('AssignedWorkItemsViewProvider - Additional Method Tests', () => {
         });
     });
 });
+
+describe('AssignedWorkItemsViewProvider - filter results', () => {
+    let provider: AssignedWorkItemsViewProvider;
+
+    beforeEach(() => {
+        jest.spyOn(vscode.window, 'createTreeView').mockReturnValue(
+            expansionCastTo<vscode.TreeView<vscode.TreeItem>>({
+                onDidChangeVisibility: () => new vscode.Disposable(() => {}),
+            }) as any,
+        );
+        provider = new AssignedWorkItemsViewProvider();
+    });
+
+    afterEach(() => {
+        provider.dispose();
+        jest.restoreAllMocks();
+    });
+
+    it('keeps the tree loading until the filter results arrive', async () => {
+        provider.setFilterLoading(0, 'My filter');
+
+        let settled = false;
+        const children = provider.getChildren().then((items) => {
+            settled = true;
+            return items;
+        });
+        await sleep(5);
+        expect(settled).toBe(false);
+
+        provider.setFilteredIssues([mockedIssue1 as any], 0, 'My filter');
+        expect(await children).toHaveLength(1);
+    });
+
+    it('shows a "no work items" message, not an endless progress bar, when the filter matches nothing', async () => {
+        provider.setFilterLoading(0, 'My filter');
+        const pending = provider.getChildren();
+
+        provider.setFilteredIssues([], 0, 'My filter');
+
+        const pendingItems = await pending;
+        expect(pendingItems).toHaveLength(1);
+        expect(pendingItems[0].label).toBe('No work items match this filter');
+
+        // The refresh that follows must answer straight away too.
+        const refreshed = await Promise.race([provider.getChildren(), sleep(50).then(() => 'timed out')]);
+        expect(refreshed).not.toBe('timed out');
+        expect((refreshed as vscode.TreeItem[])[0].label).toBe('No work items match this filter');
+    });
+
+    it('marks the view as filtered while loading', () => {
+        provider.setFilterLoading(2);
+        expect(provider.isFiltered()).toBe(true);
+    });
+});

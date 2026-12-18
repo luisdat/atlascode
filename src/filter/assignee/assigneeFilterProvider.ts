@@ -154,7 +154,7 @@ export class AssigneeFilterProvider {
 
         const displayCount = selectedUsersCount;
 
-        Container.assignedWorkItemsView.setFilteredIssues([], displayCount);
+        Container.assignedWorkItemsView.setFilterLoading(displayCount);
         commands.executeCommand(Commands.RefreshAssignedWorkItemsExplorer);
         Container.assignedWorkItemsView.focus();
 

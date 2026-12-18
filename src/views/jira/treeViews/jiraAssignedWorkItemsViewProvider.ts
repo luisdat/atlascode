@@ -30,7 +30,7 @@ import { BadgeDelegate } from '../../notifications/badgeDelegate';
 import { JiraNotifier } from '../../notifications/jiraNotifier';
 import { RefreshTimer } from '../../RefreshTimer';
 import { SearchJiraHelper } from '../searchJiraHelper';
-import { executeJqlQuery, JiraIssueNode, loginToJiraMessageNode, TreeViewIssue } from './utils';
+import { createLabelItem, executeJqlQuery, JiraIssueNode, loginToJiraMessageNode, TreeViewIssue } from './utils';
 
 const AssignedWorkItemsViewProviderId = AssignedJiraItemsViewId;
 const RefreshCumulativeJqlFetchEventName = 'ui.jira.jqlFetch.update.lcp';
@@ -59,6 +59,7 @@ export class AssignedWorkItemsViewProvider
     dragMimeTypes = [];
 
     private static readonly _treeItemConfigureJiraMessage = loginToJiraMessageNode;
+    private static readonly _treeItemNoFilterResultsMessage = createLabelItem('No work items match this filter');
 
     private _onDidChangeTreeData = new EventEmitter<TreeItem | undefined | void>();
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
@@ -71,6 +72,7 @@ export class AssignedWorkItemsViewProvider
     private _skipNotificationForNextFetch = false;
     private _filteredIssues: TreeViewIssue[] | null = null;
     private _filteredIssuesResolve: ((value: TreeItem[]) => void) | null = null;
+    private _filterLoading = false;
     private _selectedUsersCount = 0;
     private readonly _treeView: TreeView<TreeItem>;
 
@@ -140,27 +142,51 @@ export class AssignedWorkItemsViewProvider
     }
 
     /**
-     * Replaces the tree's content with the given issues (null goes back to the default JQL queries).
+     * Empties the tree and keeps its progress bar running until `setFilteredIssues` is called
+     * with the filter's results. `filterLabel`, when given, is shown next to the view title.
+     */
+    public setFilterLoading(selectedUsersCount?: number, filterLabel?: string): void {
+        this._filteredIssues = [];
+        this._filterLoading = true;
+        if (selectedUsersCount !== undefined) {
+            this._selectedUsersCount = selectedUsersCount;
+        }
+        this._treeView.description = filterLabel;
+        this._onDidChangeTreeData.fire();
+    }
+
+    /**
+     * Replaces the tree's content with a filter's results (null goes back to the default JQL queries).
+     * An empty list shows a "no work items" message instead of an endless progress bar.
      * `filterLabel`, when given, is shown next to the view title so the user can tell a filter is active.
      */
     public setFilteredIssues(issues: TreeViewIssue[] | null, selectedUsersCount?: number, filterLabel?: string): void {
         this._filteredIssues = issues;
+        this._filterLoading = false;
         if (selectedUsersCount !== undefined) {
             this._selectedUsersCount = selectedUsersCount;
         }
         this._treeView.description = issues === null ? undefined : filterLabel;
 
         if (this._filteredIssuesResolve) {
-            if (issues && issues.length > 0) {
-                SearchJiraHelper.setIssues(issues, AssignedWorkItemsViewProviderId);
-                this._filteredIssuesResolve(this.buildTreeItemsFromIssues(issues));
-            } else {
-                this._filteredIssuesResolve([]);
-            }
+            const resolve = this._filteredIssuesResolve;
             this._filteredIssuesResolve = null;
+            if (issues) {
+                resolve(this.getFilteredTreeItems(issues));
+            } else {
+                resolve([]);
+            }
         }
 
         this._onDidChangeTreeData.fire();
+    }
+
+    private getFilteredTreeItems(issues: TreeViewIssue[]): TreeItem[] {
+        if (issues.length === 0) {
+            return [AssignedWorkItemsViewProvider._treeItemNoFilterResultsMessage];
+        }
+        SearchJiraHelper.setIssues(issues, AssignedWorkItemsViewProviderId);
+        return this.buildTreeItemsFromIssues(issues);
     }
 
     public isFiltered(): boolean {
@@ -219,7 +245,7 @@ export class AssignedWorkItemsViewProvider
         if (element) {
             return [];
         } else if (this._filteredIssues !== null) {
-            if (this._filteredIssues.length === 0) {
+            if (this._filterLoading) {
                 return new Promise<TreeItem[]>((resolve) => {
                     const existingResolve = this._filteredIssuesResolve;
                     this._filteredIssuesResolve = (items) => {
@@ -230,8 +256,7 @@ export class AssignedWorkItemsViewProvider
                     };
                 });
             }
-            SearchJiraHelper.setIssues(this._filteredIssues, AssignedWorkItemsViewProviderId);
-            return this.buildTreeItemsFromIssues(this._filteredIssues);
+            return this.getFilteredTreeItems(this._filteredIssues);
         }
         // this branch triggers during initialization, aka first fetch of all default JQLs
         else if (this._initPromises && !this._initPromises.isEmpty()) {

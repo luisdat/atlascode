@@ -28,6 +28,7 @@ jest.mock('../../container', () => ({
         },
         assignedWorkItemsView: {
             setFilteredIssues: jest.fn(),
+            setFilterLoading: jest.fn(),
             focus: jest.fn(),
         },
     },
@@ -389,10 +390,10 @@ describe('ProjectFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(2);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
             expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(
-                2,
+                1,
                 expect.arrayContaining([
                     expect.objectContaining({ key: 'PROJ1-1' }),
                     expect.objectContaining({ key: 'PROJ2-1' }),
@@ -417,8 +418,8 @@ describe('ProjectFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(2);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(2, [], 1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
         });
 
         it('should display error state when fetch fails', async () => {
@@ -435,9 +436,9 @@ describe('ProjectFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(2);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(2, null);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, null);
             expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Failed to fetch issues: Fetch failed');
         });
 
@@ -480,9 +481,9 @@ describe('ProjectFilterProvider', () => {
             await acceptHandler();
 
             // selectedUsersCount is 1 (current user) since no assignee filter is active
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
             expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(
-                2,
+                1,
                 expect.arrayContaining([expect.objectContaining({ key: 'PROJ1-1' })]),
                 1,
             );
@@ -585,7 +586,7 @@ describe('ProjectFilterProvider', () => {
             await acceptHandler();
 
             // Display count should be based on assignee filter (1 user)
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
         });
 
         it('should handle display count correctly with no filters (all projects)', async () => {
@@ -598,7 +599,7 @@ describe('ProjectFilterProvider', () => {
             await acceptHandler();
 
             // selectedUsersCount is 1 (current user) since no assignee filter is active but current user filter is applied
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
         });
     });
 

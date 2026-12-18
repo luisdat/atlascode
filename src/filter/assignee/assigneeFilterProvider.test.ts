@@ -25,6 +25,7 @@ jest.mock('../../container', () => ({
         },
         assignedWorkItemsView: {
             setFilteredIssues: jest.fn(),
+            setFilterLoading: jest.fn(),
             focus: jest.fn(),
         },
     },
@@ -347,10 +348,10 @@ describe('AssigneeFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(2);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
             expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(
-                2,
+                1,
                 expect.arrayContaining([
                     expect.objectContaining({ key: 'TEST-1' }),
                     expect.objectContaining({ key: 'TEST-2' }),
@@ -374,8 +375,8 @@ describe('AssigneeFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(2);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(2, [], 1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
         });
 
         it('should display error state when fetch fails', async () => {
@@ -391,9 +392,9 @@ describe('AssigneeFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(2);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 1);
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(2, null);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenCalledTimes(1);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(1);
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, null);
             expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Failed to fetch issues: Fetch failed');
         });
 
@@ -434,9 +435,9 @@ describe('AssigneeFilterProvider', () => {
             const acceptHandler = mockQuickPick.onDidAccept.mock.calls[0][0];
             await acceptHandler();
 
-            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(1, [], 2);
+            expect(Container.assignedWorkItemsView.setFilterLoading).toHaveBeenCalledWith(2);
             expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenNthCalledWith(
-                2,
+                1,
                 expect.arrayContaining([expect.objectContaining({ key: 'TEST-1' })]),
                 2,
             );
