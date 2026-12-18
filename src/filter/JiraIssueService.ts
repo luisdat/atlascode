@@ -12,6 +12,11 @@ export interface IssueFilterParams {
     projects?: readonly QuickPickProject[];
 }
 
+export interface JqlSearchResult {
+    issues: MinimalIssue<DetailedSiteInfo>[];
+    warnings: string[];
+}
+
 export class JiraIssueService {
     static async getIssuesFromAllSites(
         sites: DetailedSiteInfo[],
@@ -115,11 +120,25 @@ export class JiraIssueService {
         jql: string,
         maxIssues?: number,
     ): Promise<MinimalIssue<DetailedSiteInfo>[]> {
+        return (await this.searchIssuesByJqlWithWarnings(site, jql, maxIssues)).issues;
+    }
+
+    /**
+     * Like `searchIssuesByJql`, but also returns the `warningMessages` Jira sent with the results
+     * (for example a JQL value it ignored), so a caller can explain an unexpectedly empty result.
+     * Throws when Jira's answer is not a search result at all (such as an HTML page from a proxy).
+     */
+    static async searchIssuesByJqlWithWarnings(
+        site: DetailedSiteInfo,
+        jql: string,
+        maxIssues?: number,
+    ): Promise<JqlSearchResult> {
         const client = await Container.clientManager.jiraClient(site);
         const epicFieldInfo = await Container.jiraSettingsManager.getEpicFieldsForSite(site);
         const fields = Container.jiraSettingsManager.getMinimalIssueFieldIdsForSite(epicFieldInfo);
 
         const allIssues: MinimalIssue<DetailedSiteInfo>[] = [];
+        const warnings = new Set<string>();
         const assigneeMap = new Map<string, any>();
         const MAX_RESULTS = 100;
         let startAt = 0;
@@ -127,6 +146,14 @@ export class JiraIssueService {
 
         do {
             const response = await client.searchForIssuesUsingJqlGet(jql, fields, MAX_RESULTS, startAt);
+            if (!response || typeof response !== 'object' || !Array.isArray((response as any).issues)) {
+                const preview = typeof response === 'string' ? response : JSON.stringify(response);
+                throw new Error(`unexpected answer from Jira search on ${site.host}: ${preview?.slice(0, 200)}`);
+            }
+            for (const warning of (response as any).warningMessages ?? []) {
+                warnings.add(String(warning));
+            }
+
             const searchResults = await readSearchResults(response, site, epicFieldInfo);
 
             collectAssigneesFromResponse(response, assigneeMap);
@@ -142,6 +169,6 @@ export class JiraIssueService {
             }
         } while (!isLast);
 
-        return attachAssigneesToIssues(allIssues, assigneeMap);
+        return { issues: attachAssigneesToIssues(allIssues, assigneeMap), warnings: [...warnings] };
     }
 }

@@ -81,7 +81,13 @@ export class FavoriteFilterProvider {
         Container.assignedWorkItemsView.focus();
 
         try {
-            const issues = await JiraIssueService.searchIssuesByJql(site, filter.jql, MAX_FAVORITE_FILTER_ISSUES);
+            Logger.debug(`Running favorite filter "${label}" (id ${filter.id}) on ${site.host}: ${filter.jql}`);
+            const { issues, warnings } = await JiraIssueService.searchIssuesByJqlWithWarnings(
+                site,
+                filter.jql,
+                MAX_FAVORITE_FILTER_ISSUES,
+            );
+            Logger.debug(`Favorite filter "${label}" returned ${issues.length} work item(s)`);
 
             const treeViewIssues: TreeViewIssue[] = issues.map((issue) => ({
                 ...issue,
@@ -92,7 +98,12 @@ export class FavoriteFilterProvider {
             Container.assignedWorkItemsView.setFilteredIssues(treeViewIssues, 0, label);
             commands.executeCommand(Commands.RefreshAssignedWorkItemsExplorer);
 
-            if (issues.length >= MAX_FAVORITE_FILTER_ISSUES) {
+            if (issues.length === 0) {
+                const why = warnings.length > 0 ? ` Jira said: ${warnings.join(' ')}` : '';
+                window.showWarningMessage(
+                    `Filter "${label}" returned no work items on ${site.name}. JQL: ${filter.jql}.${why}`,
+                );
+            } else if (issues.length >= MAX_FAVORITE_FILTER_ISSUES) {
                 window.showInformationMessage(
                     `Filter "${label}" returned more than ${MAX_FAVORITE_FILTER_ISSUES} work items; only the first ${MAX_FAVORITE_FILTER_ISSUES} are shown.`,
                 );

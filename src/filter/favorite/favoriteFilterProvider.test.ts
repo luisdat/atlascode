@@ -13,7 +13,7 @@ jest.mock('../../container', () => ({
     },
 }));
 
-jest.mock('../../logger', () => ({ Logger: { error: jest.fn() } }));
+jest.mock('../../logger', () => ({ Logger: { error: jest.fn(), debug: jest.fn() } }));
 jest.mock('../JiraIssueService');
 
 const createMockSite = (id: string, host: string, isCloud: boolean): DetailedSiteInfo => ({
@@ -127,11 +127,14 @@ describe('FavoriteFilterProvider', () => {
 
         it("runs the filter's JQL on its site and shows the results with the filter name", async () => {
             const issue = { key: 'NAVCCM-1', summary: 's' } as any;
-            (JiraIssueService.searchIssuesByJql as jest.Mock).mockResolvedValue([issue]);
+            (JiraIssueService.searchIssuesByJqlWithWarnings as jest.Mock).mockResolvedValue({
+                issues: [issue],
+                warnings: [],
+            });
 
             await FavoriteFilterProvider.applyFavoriteFilter(favorite);
 
-            expect(JiraIssueService.searchIssuesByJql).toHaveBeenCalledWith(
+            expect(JiraIssueService.searchIssuesByJqlWithWarnings).toHaveBeenCalledWith(
                 dcSite,
                 'project = NAVCCM',
                 MAX_FAVORITE_FILTER_ISSUES,
@@ -145,8 +148,26 @@ describe('FavoriteFilterProvider', () => {
             expect(Container.assignedWorkItemsView.focus).toHaveBeenCalled();
         });
 
+        it("warns with the JQL and Jira's warnings when the filter returns nothing", async () => {
+            (JiraIssueService.searchIssuesByJqlWithWarnings as jest.Mock).mockResolvedValue({
+                issues: [],
+                warnings: ["The value 'X' does not exist for the field 'project'."],
+            });
+            const warnSpy = jest.spyOn(vscode.window, 'showWarningMessage');
+
+            await FavoriteFilterProvider.applyFavoriteFilter(favorite);
+
+            expect(Container.assignedWorkItemsView.setFilteredIssues).toHaveBeenLastCalledWith(
+                [],
+                0,
+                'My assigned defects',
+            );
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('project = NAVCCM'));
+            expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("The value 'X' does not exist"));
+        });
+
         it('goes back to the default list and shows an error when the search fails', async () => {
-            (JiraIssueService.searchIssuesByJql as jest.Mock).mockRejectedValue(new Error('Bad JQL'));
+            (JiraIssueService.searchIssuesByJqlWithWarnings as jest.Mock).mockRejectedValue(new Error('Bad JQL'));
             const errorSpy = jest.spyOn(vscode.window, 'showErrorMessage');
 
             await FavoriteFilterProvider.applyFavoriteFilter(favorite);
